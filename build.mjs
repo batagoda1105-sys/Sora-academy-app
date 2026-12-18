@@ -1,0 +1,4 @@
+import fs from 'node:fs';
+const types={'index.html':'text/html; charset=utf-8','style.css':'text/css; charset=utf-8','app.js':'application/javascript; charset=utf-8','sw.js':'application/javascript; charset=utf-8','manifest.webmanifest':'application/manifest+json','icon-192.png':'image/png','icon-512.png':'image/png'};
+const assets={};for(const [file,type] of Object.entries(types)){const base64=file.endsWith('.png');assets['/'+file]={type,base64,data:fs.readFileSync('src/'+file,base64?'base64':'utf8')+(file==='app.js'?'\n'+fs.readFileSync('src/portal.js','utf8'):'')}}
+fs.mkdirSync('dist/server',{recursive:true});fs.mkdirSync('dist/.openai',{recursive:true});fs.copyFileSync('.openai/hosting.json','dist/.openai/hosting.json');fs.writeFileSync('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+fs.readFileSync('src/academy.mjs','utf8')+'\n'+fs.readFileSync('src/worker.mjs','utf8'));

@@ -1,2 +1,20 @@
-# Sora-academy-app
-class maintain app
+# Sora Academy v2 — installable academy trial
+
+A functioning, server-backed, mobile-responsive PWA for Grades 6–11. The public URL exposes the login screen; protected content requires a verified application account.
+
+## Initial setup and roles
+The deployment's ACADEMY_SETUP_CODE is a one-time administrator bootstrap secret. The first administrator chooses their own username and password (12+ characters). After bootstrap, setup is disabled. The administrator registers students, creates linked Parent or Student accounts, or creates teachers assigned to grades. Temporary passwords must be changed on first login; reset/disable revokes existing account sessions. Passwords are salted PBKDF2 hashes and the browser receives only an HttpOnly session cookie. Admin permissions, teacher grade scope and linked-student access are checked in the backend. Teachers in the same grade share access to that grade; production subject/batch isolation requires the normalized membership migration. Finance and account management remain admin-only.
+
+## Exams
+Admin/teacher creates timed 4-option MCQ exams, optionally selects batch and availability window, adds marks and publishes. A linked student starts one attempt, saves each answer, submits, and receives server-calculated marks. Parents see linked results; staff export results. Answer keys are not returned to student/parent accounts. Deadline is enforced on server actions/reads; expired attempts grade saved answers when next accessed (background finalization not yet scheduled). Trial does not include proctoring, essays, offline exams or native app-store binaries.
+
+## Development and deployment
+Run npm run build; npm test. Local dev uses a SQLite in-memory D1 mock plus object-store mock; the hosted site uses D1/R2. Version history and source are retained in the Git repository; preserve migrations and existing data when editing. Re-deployment updates the same PWA URL; users reload once online. The service worker caches only the static shell. On-device install depends on supported browser and device.
+
+## Upgrade and scaling plan
+Accounts, sessions, exams, attempts and security audits are normalized/indexed D1 tables. Existing classroom records are preserved in the original revision-controlled snapshot (1.8 MB serialization cap); this is appropriate only for a trial, not a large academy. Concurrent changes may return 409 and need reload. Before enrolling real students or approaching the cap, migrate to normalized PostgreSQL/Supabase tables described in docs/SUPABASE_SCHEMA.sql. Add organization, subjects and teacher-batch memberships, indexed pagination, transactional fee ledger, server-side permissions and RLS; validate all cross-account access before go-live. Add migration adapters and secure storage signed URLs. Run a trial migration with counts/checks, freeze edits for final export, transfer private PDFs, invite users with fresh credentials; maintain rollback backup. Do not export password hashes or session credentials.
+
+The administrator's Settings > Export academy backup generates JSON with classroom records, account metadata, exams and attempts; contains confidential information, excludes PDF bytes/passwords. Download PDFs separately and store backups encrypt-at-rest/access controlled. For production automate database snapshots and test restores. Do not share the backup publicly.
+
+## Production prerequisites
+This is a functional fictional-data trial, not an independently security-audited production LMS. Review real minors' consent/retention, MFA/account recovery, password rate limiting, validation and authorization, infrastructure limits, audit retention, mobile QR scanning and localized text before real enrollment. The original classroom snapshot API has a coarse admin write model; replace it with record-specific transactions before scaling. WhatsApp/SMS are queue-only and the unattended no-show scheduler needs configured credentials and a scheduler. Sinhala translation coverage is partial. No genuine messages sent. Keep ACADEMY_SETUP_CODE and ACADEMY_BRIDGE_SECRET in runtime secrets only.

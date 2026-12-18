@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';import app from './dist/server/index.js';import {mockEnvironment} from './mock.mjs';
+const env=mockEnvironment();
+const pass='Long-Temporary-Password!';const finalPass='Long-Final-Password!';const site='https://test.local';
+const req=(path,{method='GET',body,cookie,headers={}}={})=>app.fetch(new Request(site+path,{method,headers:{Origin:site,...(cookie?{Cookie:cookie}:{}),...(body&&!(body instanceof ArrayBuffer)?{'Content-Type':'application/json'}:{}),...headers},body:body===undefined?undefined:body instanceof ArrayBuffer?body:JSON.stringify(body)}),env);
+const getCookie=r=>r.headers.get('Set-Cookie')?.split(';')[0];
+const send=async(path,opts)=>{const r=await req(path,opts);return {r,j:await r.json()}};
+const state={version:1,demo:true,students:[{id:'SORA-0001',name:'Student A',grade:10,batch:'A',phone:'',fee:1500},{id:'SORA-0002',name:'Student B',grade:11,batch:'B',phone:'',fee:2000}],sessions:[],attendance:[],marks:[],fees:[{studentId:'SORA-0001',expected:1500,amount:0},{studentId:'SORA-0002',expected:2000,amount:2000}],resources:[],tracking:[],queue:[],announcements:[{id:'global',grade:null,title:'Welcome'}],settings:{lateMinutes:15}};
+assert.equal((await req('/')).status,200);
+assert.equal((await req('/api/state')).status,401);
+assert.equal((await req('/api/accounts')).status,401);
+assert.equal((await req('/api/exams')).status,401);
+assert.equal((await req('/api/file/pdf%2F0000.pdf')).status,401);
+assert.equal((await send('/api/auth/status')).j.setupRequired,true);
+assert.equal((await req('/api/auth/setup',{method:'POST',body:{setupCode:'bad'}})).status,403);
+let setup=await send('/api/auth/setup',{method:'POST',body:{setupCode:'local-setup-only',name:'Sanduni',username:'sanduni',password:finalPass}});assert.equal(setup.r.status,200);let admin=getCookie(setup.r);assert.equal(setup.j.account.role,'admin');assert.equal((await req('/api/auth/setup',{method:'POST',body:{setupCode:'local-setup-only'}})).status,409);
+assert.equal((await send('/api/state',{method:'PUT',cookie:admin,body:{state,revision:0}})).j.revision,1);
+const create=async(username,role,studentId,grades=[])=>{let r=await send('/api/accounts',{method:'POST',cookie:admin,body:{username,name:username,role,studentId,grades,password:pass,subject:'Maths'}});assert.equal(r.r.status,201,JSON.stringify(r.j));return r.j.id};
+const teacherId=await create('teacher10','teacher',null,[10]);await create('parent1','parent','SORA-0001');await create('student1','student','SORA-0001');await create('student2','student','SORA-0002');
+async function login(username){let r=await send('/api/auth/login',{method:'POST',body:{username,password:pass}});assert.equal(r.r.status,200);let c=getCookie(r.r);assert.equal((await req('/api/state',{cookie:c})).status,403);let change=await send('/api/auth/password',{method:'POST',cookie:c,body:{oldPassword:pass,newPassword:finalPass}});assert.equal(change.r.status,200);assert.equal((await req('/api/state',{cookie:c})).status,401);return getCookie(change.r)}
+const teacher=await login('teacher10'),parent=await login('parent1'),student=await login('student1'),other=await login('student2');
+let parentState=(await send('/api/state',{cookie:parent})).j;assert.equal(parentState.state.students.length,1);assert.equal(parentState.state.students[0].id,'SORA-0001');assert.equal(parentState.state.fees.length,1);assert.equal((await req('/api/accounts',{cookie:parent})).status,403);
+let teacherState=(await send('/api/state',{cookie:teacher})).j;assert.equal(teacherState.state.students.length,1);assert.equal(teacherState.state.fees.length,0);
+// Parent tampering is ignored, teacher scoped writes cannot reach other grades.
+parentState.state.students[0].name='Unauthorized';assert.equal((await req('/api/state',{method:'PUT',cookie:parent,body:parentState})).status,200);assert.equal((await send('/api/state',{cookie:admin})).j.state.students[0].name,'Student A');
+teacherState=(await send('/api/state',{cookie:teacher})).j;teacherState.state.marks.push({id:'unauthorized',studentId:'SORA-0002',grade:11,score:99,max:100});assert.equal((await req('/api/state',{method:'PUT',cookie:teacher,body:teacherState})).status,403);
+teacherState=(await send('/api/state',{cookie:teacher})).j;teacherState.state.marks.push({id:'valid',studentId:'SORA-0001',grade:10,score:90,max:100});assert.equal((await req('/api/state',{method:'PUT',cookie:teacher,body:teacherState})).status,200);
+assert.equal((await send('/api/state',{cookie:admin})).j.state.students.length,2);
+const examData={title:'Test exam',subject:'Maths',topic:'Algebra',grade:10,batch:'A',duration:10,publish:true,questions:[{text:'2+2?',options:['1','2','3','4'],answer:3,points:2},{text:'3+3?',options:['6','7','8','9'],answer:0,points:1}]};
+assert.equal((await req('/api/exams',{method:'POST',cookie:parent,body:examData})).status,403);
+assert.equal((await req('/api/exams',{method:'POST',cookie:teacher,body:{...examData,grade:11}})).status,400);
+let exam=await send('/api/exams',{method:'POST',cookie:teacher,body:examData});assert.equal(exam.r.status,201,JSON.stringify(exam.j));const id=exam.j.id;
+const pl=(await send('/api/exams',{cookie:parent})).j.exams;assert.equal(pl.length,1);assert.equal(pl[0].questions,undefined);assert.equal((await send('/api/exams',{cookie:other})).j.exams.length,0);
+assert.equal((await req('/api/exams/'+id+'/start',{method:'POST',cookie:parent,body:{}})).status,403);
+assert.equal((await req('/api/exams/'+id+'/start',{method:'POST',cookie:other,body:{}})).status,404);
+const attempt=(await send('/api/exams/'+id+'/start',{method:'POST',cookie:student,body:{}})).j;assert.equal(attempt.questions[0].answer,undefined);assert.equal(attempt.questions.length,2);
+assert.equal((await req('/api/exams/'+id+'/answers',{method:'PUT',cookie:student,body:{answers:[3,0]}})).status,200);const result=(await send('/api/exams/'+id+'/submit',{method:'POST',cookie:student,body:{answers:[3,1]}})).j;assert.equal(result.attempt.score,2);assert.equal(result.attempt.maxScore,3);assert.equal((await req('/api/exams/'+id+'/submit',{method:'POST',cookie:student,body:{answers:[3,0]}})).status,409);
+assert.equal((await send('/api/exams/'+id+'/results',{cookie:teacher})).j.attempts[0].score,2);
+assert.equal((await send('/api/exams',{cookie:parent})).j.exams[0].attempt.score,2);
+assert.equal((await req('/api/exams/'+id+'/results',{cookie:parent})).status,403);
+// Password reset/disable revoke sessions.
+assert.equal((await req('/api/accounts/'+teacherId,{method:'PATCH',cookie:admin,body:{active:false}})).status,200);assert.equal((await req('/api/state',{cookie:teacher})).status,401);
+assert.equal((await req('/api/state',{method:'PUT',cookie:admin,headers:{Origin:'https://evil.test'},body:{state,revision:1}})).status,403);
+console.log('PASS: anonymous access denied, one-time admin bootstrap, mandatory password changes, session revocation, student/teacher scopes, cross-grade attack denied, exam access, hidden answers, server scoring, one submission, parent results, CSRF origin protection.');

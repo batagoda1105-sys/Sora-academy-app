@@ -1,0 +1,6 @@
+dist/
+.env*
+node_modules/
+
+# Local runtime data, identities, secrets and uploads — do not share or commit
+.sora-local-data/

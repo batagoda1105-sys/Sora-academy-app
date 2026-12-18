@@ -1,0 +1,6 @@
+Sora Academy v2 — source export
+Published source commit: e8f1620b7d19a7c0115eaf7451d10961cf7b5dee
+Current hosted URL: https://sora-academy-maths.dependableredwood128.chatgpt.site
+This is a portable copy, not the live deployment repository.
+Project-specific Site identity and all production runtime secrets/data are excluded.
+Added local-only files: local.mjs, START_LOCAL_WINDOWS.bat, LOCAL_START_GUIDE.md, SOURCE_VERSION.txt; the hosting manifest's project ID was removed from this export.

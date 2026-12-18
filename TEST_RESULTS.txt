@@ -1,0 +1,10 @@
+Export validation
+- Current published Site source commit verified: e8f1620b7d19a7c0115eaf7451d10961cf7b5dee
+- node build.mjs: PASS
+- npm test: PASS — application authentication/authorization, session revocation, cross-grade denial, exam marking, one submission and CSRF tests.
+- node ui-test.mjs: PASS — static rendering of account setup, admin, teacher, parent and student exam screens.
+- node --check local.mjs: PASS
+- Local HTTP smoke test with temporary directory: PASS — unauthenticated state denial, first admin account setup, fictional record write, process restart, login and record persistence.
+- Source files verified against the published repository, except the deliberately sanitized export hosting identity and added local-data ignore rule.
+- Windows BAT launcher was prepared but not run on a physical Windows device. Local software tests ran on Linux using Node.js v24.
+- Live website deployment not changed; real native APK/EXE/IPA not built. No production passwords, data, private uploads, deployment credential or Site project ID included.

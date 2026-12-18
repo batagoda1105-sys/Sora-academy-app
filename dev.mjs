@@ -1,0 +1,3 @@
+import http from 'node:http';import app from './dist/server/index.js';import {mockEnvironment} from './mock.mjs';
+const env=mockEnvironment(),port=Number(process.env.PORT||process.argv.find(x=>/^\d+$/.test(x))||3000);
+http.createServer(async(req,res)=>{const chunks=[];for await(const c of req)chunks.push(c);const body=chunks.length?Buffer.concat(chunks):undefined;try{const r=await app.fetch(new Request('http://localhost:'+port+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:body}),env);res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()))}catch(e){res.writeHead(500);res.end('Preview error')}}).listen(port,'0.0.0.0',()=>console.log('Sora Academy preview listening on '+port));
